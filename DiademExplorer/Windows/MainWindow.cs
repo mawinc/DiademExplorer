@@ -20,7 +20,7 @@ namespace DiademExplorer.Windows;
 /// </summary>
 public sealed class MainWindow : Window
 {
-    private enum Page { Dashboard, Achievements, Gathering, TurnIn }
+    private enum Page { Dashboard, Achievements, Gathering, TurnIn, Requirements }
 
     private static readonly uint[] SkywardThresholds = { 50_000, 150_000, 500_000 };
 
@@ -71,6 +71,7 @@ public sealed class MainWindow : Window
                 case Page.Achievements: DrawAchievements(); break;
                 case Page.Gathering: DrawGathering(); break;
                 case Page.TurnIn: DrawTurnIn(); break;
+                case Page.Requirements: DrawRequirements(); break;
             }
             perf.Mark($"page {page}");
         }
@@ -95,6 +96,8 @@ public sealed class MainWindow : Window
         NavItem(Page.Achievements, FontAwesomeIcon.Trophy, "Achievements", targetsLeft > 0 ? targetsLeft.ToString() : "");
         NavItem(Page.Gathering, FontAwesomeIcon.Seedling, "Gathering", "");
         NavItem(Page.TurnIn, FontAwesomeIcon.BoxOpen, "Turn-in", batches > 0 ? batches.ToString() : "");
+        var problems = RequirementProblems();
+        NavItem(Page.Requirements, FontAwesomeIcon.Plug, "Requirements", problems > 0 ? problems.ToString() : "");
 
         // Bottom: sync + settings
         var bottomH = ImGui.GetFrameHeightWithSpacing() * 2 + 8 * s;
@@ -194,19 +197,6 @@ public sealed class MainWindow : Window
         perf.Mark("job cards");
         ImGuiHelpers.ScaledDummy(6);
 
-        Ui.Section("Plugins", FontAwesomeIcon.Plug);
-        Dependency("GatherBuddy Reborn", GatherBuddyReborn.Loaded, true);
-        ImGui.SameLine(0, 16 * s);
-        Dependency("vnavmesh", VNavmesh.Loaded, true);
-        ImGui.SameLine(0, 16 * s);
-        Dependency("AutoHook", AutoHook.Loaded, false);
-        ImGui.SameLine(0, 16 * s);
-        Dependency("TextAdvance", IpcSafe.PluginLoaded("TextAdvance"), false);
-        ImGui.SameLine(0, 16 * s);
-        Dependency("YesAlready", IpcSafe.PluginLoaded("YesAlready"), false);
-
-        ImGuiHelpers.ScaledDummy(6);
-        perf.Mark("plugins");
         DrawNowGathering();
         perf.Mark("now gathering");
         ImGuiHelpers.ScaledDummy(6);
@@ -464,14 +454,94 @@ public sealed class MainWindow : Window
         }
     }
 
-    private static void Dependency(string name, bool ok, bool required)
+    // ===================================================== Requirements
+
+    /// <summary>Things that stop or hurt runs: missing required plugins, GatherBuddy options off, lists missing.</summary>
+    private int RequirementProblems()
     {
-        var col = ok ? Theme.Green : required ? Theme.Red : Theme.TextFaint;
-        Ui.FaIcon(ok ? FontAwesomeIcon.CheckCircle : required ? FontAwesomeIcon.TimesCircle : FontAwesomeIcon.Circle, col);
-        ImGui.SameLine(0, 4 * Ui.S);
-        ImGui.TextColored(ok ? Theme.TextDim : col, name);
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(ok ? "Loaded" : required ? "Required: install and enable it" : "Optional");
+        var n = 0;
+        if (!GatherBuddyReborn.Loaded) n++;
+        if (!VNavmesh.Loaded) n++;
+        if (GbrSettings.Get(GbrSettings.AetherCannon) == false) n++;
+        if (GbrSettings.Get(GbrSettings.WindmireJumps) == false) n++;
+        return n;
+    }
+
+    private void DrawRequirements()
+    {
+        var s = Ui.S;
+
+        Ui.Section("Required plugins", FontAwesomeIcon.Plug);
+        ReqRow("GatherBuddy Reborn", "Does the gathering. Diadem Explorer tells it what to gather each run.",
+               GatherBuddyReborn.Loaded, true);
+        ReqRow("vnavmesh", "Walks to Aurvael and Flotpassant in the Firmament.", VNavmesh.Loaded, true);
+        ImGuiHelpers.ScaledDummy(8);
+
+        Ui.Section("Optional plugins", FontAwesomeIcon.PuzzlePiece);
+        ReqRow("AutoHook", "Fishing for Fisher runs (an AutoHook preset can be set in Settings).", AutoHook.Loaded, false);
+        ReqRow("TextAdvance", "Not needed: Diadem Explorer advances NPC dialogue itself.", IpcSafe.PluginLoaded("TextAdvance"), false);
+        ReqRow("YesAlready", "Not needed: Diadem Explorer answers the entry prompts itself.", IpcSafe.PluginLoaded("YesAlready"), false);
+        ImGuiHelpers.ScaledDummy(8);
+
+        Ui.Section("GatherBuddy settings", FontAwesomeIcon.SlidersH);
+        var cannon = GbrSettings.Get(GbrSettings.AetherCannon);
+        ReqRow(GbrSettings.Label(GbrSettings.AetherCannon),
+               "Fires the aetheromatic auger when the gauge is ready. Counts for \"Force of Nature\".",
+               cannon, true, cannon == false ? "Turn on" : "", () => TurnOnGbr(GbrSettings.AetherCannon));
+        var windmire = GbrSettings.Get(GbrSettings.WindmireJumps);
+        ReqRow(GbrSettings.Label(GbrSettings.WindmireJumps),
+               "Uses windmires to jump between islands: less travel time.",
+               windmire, true, windmire == false ? "Turn on" : "", () => TurnOnGbr(GbrSettings.WindmireJumps));
+        ReqRow("Diadem lists", "\"Diadem - Miner / Botanist / Fisher\" auto-gather lists in GatherBuddy.",
+               GatherBuddyReborn.Loaded ? GbrDiademLists.AllExist() : null, false,
+               GatherBuddyReborn.Loaded && !GbrDiademLists.AllExist() ? "Create" : "",
+               () => Svc.Chat.Print($"[Diadem Explorer] {GbrDiademLists.CreateOrRefresh((uint)Math.Max(1, plugin.Config.GbrTargetQuantity))}"));
+
+        var auto = plugin.Config.AutoEnableGbrDiademOptions;
+        ImGuiHelpers.ScaledDummy(4);
+        if (ImGui.Checkbox("Switch these GatherBuddy options on automatically when starting a run", ref auto))
+        {
+            plugin.Config.AutoEnableGbrDiademOptions = auto;
+            plugin.Config.Save();
+        }
+        ImGui.TextColored(Theme.TextFaint, $"They're also in {GbrSettings.WhereToFind}.");
+        _ = s;
+    }
+
+    private static void TurnOnGbr(string option)
+    {
+        if (!GbrSettings.TurnOn(option))
+            Svc.Chat.PrintError($"[Diadem Explorer] Couldn't switch it from here. Turn on \"{GbrSettings.Label(option)}\" in {GbrSettings.WhereToFind}.");
+    }
+
+    /// <summary>One requirement: status icon, name, what it's for, and an optional fix button.</summary>
+    private static void ReqRow(string name, string description, bool? ok, bool important, string fixLabel = "", Action? fix = null)
+    {
+        var s = Ui.S;
+        var color = ok == true ? Theme.Green : ok == false ? (important ? Theme.Amber : Theme.TextFaint) : Theme.TextFaint;
+        var icon = ok == true ? FontAwesomeIcon.CheckCircle
+                 : ok == false ? (important ? FontAwesomeIcon.ExclamationCircle : FontAwesomeIcon.Circle)
+                 : FontAwesomeIcon.QuestionCircle;
+
+        using var id = ImRaii.PushId(name);
+        using (ImRaii.Group())
+        {
+            Ui.FaIcon(icon, color);
+            ImGui.SameLine(0, 8 * s);
+            using (ImRaii.Group())
+            {
+                ImGui.TextColored(ok == true ? Theme.Text : color == Theme.TextFaint ? Theme.TextDim : color, name);
+                ImGui.SameLine();
+                ImGui.TextColored(Theme.TextFaint, ok == true ? "· on" : ok == false ? (important ? "· needs attention" : "· not installed / off") : "· unknown");
+                ImGui.TextColored(Theme.TextDim, description);
+            }
+        }
+        if (fixLabel.Length > 0 && fix != null)
+        {
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - 90 * s);
+            if (ImGui.Button(fixLabel, new Vector2(90 * s, 0))) fix();
+        }
+        ImGuiHelpers.ScaledDummy(4);
     }
 
     private static string RotationLabel(RotationMode m) => m switch

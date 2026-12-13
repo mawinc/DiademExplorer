@@ -19,7 +19,9 @@ Firmament.
 
 - **GatherBuddy Reborn**: does the gathering. Diadem Explorer tells it what to gather each run through its API.
 - **vnavmesh**: movement in the Firmament.
-- Optional: **AutoHook** (Fisher), **TextAdvance** / **YesAlready** (faster dialogue).
+- Optional: **AutoHook** (Fisher). **TextAdvance** and **YesAlready** aren't needed: Diadem Explorer advances NPC
+  dialogue and answers the entry prompts itself.
+- The **Requirements** page in the plugin shows all of this, plus GatherBuddy's Diadem options, with fix buttons.
 
 ## What it does
 
@@ -31,7 +33,11 @@ Firmament.
   skyward points, artisanal fish for Fisher, Grade 2/3 items while "The Height of ..." / "... of a Feather" are
   targeted, and clouded nodes while "Unclouded" / "Dauntless Treader" are targeted.
 - **Runs.** Enters the Diadem from Aurvael, swaps gearsets by job rotation, and goes round again when the instance ends.
-- **Turn-in.** Walks to Flotpassant and uses Auto-submit + Request Inspection for every job with full batches.
+- **Turn-in.** Walks to Flotpassant and turns in every job's full batches by talking to the game's inspection agent
+  directly (Auto-submit, Request Inspection, tab changes) instead of clicking the window: about 2 seconds for two jobs.
+  Falls back to clicking the buttons if that ever stops working.
+- **GatherBuddy options.** Switches on GatherBuddy's Diadem auto-aethercannon (for "Force of Nature") and windmire
+  jumps when a run starts.
 - **Live game state.** Exact instance timer, weather (umbral weather highlighted), Skybuilders' Scrips,
   aetheromatic auger charges, and a "Leave Diadem" button, read straight from the game.
 

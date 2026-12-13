@@ -8,3 +8,6 @@ obj/
 # OS
 Thumbs.db
 desktop.ini
+
+# Release builds
+publish/

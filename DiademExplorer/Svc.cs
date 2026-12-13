@@ -22,6 +22,7 @@ internal sealed class Svc
     [PluginService] public static ITextureProvider Textures { get; private set; } = null!;
     [PluginService] public static IGameInventory Inventory { get; private set; } = null!;
     [PluginService] public static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
+    [PluginService] public static IGameInteropProvider Hooking { get; private set; } = null!;
 
     public static void Init(IDalamudPluginInterface pi) => pi.Create<Svc>();
 }

@@ -15,9 +15,14 @@ internal sealed class EventRecorder : IDisposable
     public EventRecorder()
     {
         Svc.AddonLifecycle.RegisterListener(AddonEvent.PreReceiveEvent, InspectorWindow, OnEvent);
+        Svc.AddonLifecycle.RegisterListener(AddonEvent.PreReceiveEvent, "Talk", OnEvent);
     }
 
-    public void Dispose() => Svc.AddonLifecycle.UnregisterListener(AddonEvent.PreReceiveEvent, InspectorWindow, OnEvent);
+    public void Dispose()
+    {
+        Svc.AddonLifecycle.UnregisterListener(AddonEvent.PreReceiveEvent, InspectorWindow, OnEvent);
+        Svc.AddonLifecycle.UnregisterListener(AddonEvent.PreReceiveEvent, "Talk", OnEvent);
+    }
 
     private static void OnEvent(AddonEvent type, AddonArgs args)
     {

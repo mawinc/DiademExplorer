@@ -134,6 +134,9 @@ public static class Inspection
         return pendingCache;
     }
 
+    /// <summary>Fresh count, no cache: for turn-in decisions right after an inspection.</summary>
+    public static List<PendingTurnIn> PendingNow() => PendingUncached();
+
     private static List<PendingTurnIn> PendingUncached() =>
         Entries.Select(e => new PendingTurnIn(e, GameActions.ItemCount(e.RawItemId)))
                .Where(p => p.Batches > 0)

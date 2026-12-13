@@ -24,6 +24,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly OverlayWindow overlay;
     private readonly EventRecorder eventRecorder;
     private readonly Warmup warmup;
+    private readonly AgentRecorder agentRecorder;
 
     public Plugin(IDalamudPluginInterface pi)
     {
@@ -37,6 +38,7 @@ public sealed class Plugin : IDalamudPlugin
         Runner = new DiademRunner(Config, Catalog);
         eventRecorder = new EventRecorder();
         warmup = new Warmup(Catalog);
+        agentRecorder = new AgentRecorder();
 
         MainWindow = new MainWindow(this);
         SettingsWindow = new SettingsWindow(this);
@@ -90,5 +92,6 @@ public sealed class Plugin : IDalamudPlugin
         Windows.RemoveAllWindows();
         Runner.Dispose();
         eventRecorder.Dispose();
+        agentRecorder.Dispose();
     }
 }

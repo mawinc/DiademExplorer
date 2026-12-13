@@ -122,6 +122,25 @@ internal static unsafe class GameActions
         return $"Open: [{string.Join(", ", open)}] Busy: [{string.Join(", ", flags)}] Target: {target} Visible windows: [{VisibleAddons()}]";
     }
     public static bool SelectYes() => Callback("SelectYesno", true, 0);
+
+    /// <summary>
+    /// Advances an NPC's dialogue line ("Talk" window). The dialogue box has no agent of its own (lines come from
+    /// the NPC's event script), so this sends it the same event a click on the speech bubble produces.
+    /// </summary>
+    public static bool AdvanceTalk()
+    {
+        var addon = Addon("Talk");
+        if (addon == null) return false;
+        var stage = AtkStage.Instance();
+        var evt = new AtkEvent
+        {
+            Listener = (AtkEventListener*)addon,
+            Target = stage != null ? &stage->AtkEventTarget : null,
+        };
+        var data = new AtkEventData();
+        addon->ReceiveEvent(AtkEventType.MouseClick, 0, &evt, &data);
+        return true;
+    }
     public static bool CommenceDuty() => Callback("ContentsFinderConfirm", true, 8);
 
     // ---------- World ----------

@@ -20,10 +20,12 @@ $version = @($csproj.Project.PropertyGroup | ForEach-Object { $_.Version } | Whe
 if (-not $version) { throw "No <Version> in $proj" }
 $tag = "v$version"
 
-# Build (DalamudPackager writes latest.zip and the plugin manifest)
-dotnet build $proj -c Release
+# Build into its own folder (DalamudPackager writes latest.zip and the manifest there). Not bin\Release, so a
+# dev copy of the plugin loaded in game isn't reloaded (which would stop a run in progress).
+$publish = Join-Path $root 'publish'
+dotnet build $proj -c Release -o $publish
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
-$out = Join-Path $root 'DiademExplorer\bin\Release\DiademExplorer'
+$out = Join-Path $publish 'DiademExplorer'
 $zip = Join-Path $out 'latest.zip'
 $manifest = Get-Content (Join-Path $out 'DiademExplorer.json') -Raw | ConvertFrom-Json
 

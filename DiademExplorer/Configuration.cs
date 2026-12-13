@@ -79,6 +79,8 @@ public class Configuration : IPluginConfiguration
     public bool AutoCreateGbrLists = true;
     /// <summary>Target amount per item (high = keep gathering for the whole run).</summary>
     public int GbrTargetQuantity = 9999;
+    /// <summary>On Start, switch on GatherBuddy's "Diadem auto-aethercannon" and "Diadem windmire jumps" if they're off.</summary>
+    public bool AutoEnableGbrDiademOptions = true;
     /// <summary>Which Diadem materials to go for each run.</summary>
     public Data.FocusMode Focus = Data.FocusMode.BestValue;
     /// <summary>Also go for umbral items (only appear during umbral weather; +2 points per batch).</summary>
@@ -91,6 +93,8 @@ public class Configuration : IPluginConfiguration
     /// <summary>Button texts in Flotpassant's Resource Control window (change for non-English clients).</summary>
     public string AutoSubmitText = "Auto-submit";
     public string RequestInspectionText = "Request Inspection";
+    /// <summary>Send the window's commands straight to the game's inspection agent instead of clicking its buttons.</summary>
+    public bool NativeTurnIn = true;
 
     /// <summary>Skyward score per class (job id), read from Flotpassant's window ("Accumulated Score") at each turn-in.</summary>
     public Dictionary<uint, uint> SkywardScores = new();

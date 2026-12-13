@@ -80,9 +80,6 @@ internal static class GbrPreflight
                 if (On("DiademFarmCloudedNodes") && !wantsClouded)
                     warnings.Add("GatherBuddy's \"Re-enter the Diadem to reset clouded nodes\" is on, but no \"Unclouded\" achievement is ticked, "
                                  + "so clouded nodes aren't on the list and the option won't do anything.");
-                if (wantsAuger && !On("DiademAutoAetherCannon"))
-                    warnings.Add("\"Force of Nature\" counts aetheromatic auger shots: turn on GatherBuddy's "
-                                 + "\"Diadem auto-aethercannon\" so it fires the auger while gathering.");
             }
             catch (Exception e)
             {

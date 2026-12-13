@@ -85,6 +85,10 @@ public sealed class SettingsWindow : Window
                 ImGui.SetTooltip("Each run, hands GatherBuddy the current job's Diadem materials. It switches your own lists off\n"
                                  + "for the run and turns them back on afterwards. Untick to use your own GatherBuddy lists instead.");
             changed |= ImGui.Checkbox("Create the Diadem lists in GatherBuddy if they're missing", ref c.AutoCreateGbrLists);
+            changed |= ImGui.Checkbox("Switch on GatherBuddy's Diadem auto-aethercannon and windmire jumps when starting", ref c.AutoEnableGbrDiademOptions);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Turns these two GatherBuddy options on if they're off (auger shots count for \"Force of Nature\";\n"
+                                 + "windmires save travel time). If that ever fails, you'll get a message saying where to switch them in GatherBuddy.");
             ImGui.SetNextItemWidth(120);
             if (ImGui.InputInt("Target amount per item", ref c.GbrTargetQuantity))
             {
@@ -140,6 +144,10 @@ public sealed class SettingsWindow : Window
         if (ImGui.CollapsingHeader("Turn-in", ImGuiTreeNodeFlags.DefaultOpen))
         {
             changed |= ImGui.Checkbox("Turn in Diadem materials at the Firmament before each re-entry", ref c.AutoTurnIn);
+            changed |= ImGui.Checkbox("Talk to the game directly (no button clicks)", ref c.NativeTurnIn);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Sends Auto-submit, Request Inspection and tab changes straight to the game's inspection agent.\n"
+                                 + "Falls back to clicking the window's buttons if that ever stops working.");
             ImGui.SetNextItemWidth(200);
             changed |= ImGui.InputText("Resource Inspector name", ref c.InspectorNpcName, 64);
             ImGui.SetNextItemWidth(200);

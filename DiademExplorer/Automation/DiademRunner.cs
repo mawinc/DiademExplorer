@@ -117,6 +117,8 @@ public sealed class DiademRunner : IDisposable
         if (config.AutoCreateGbrLists && !GbrDiademLists.AllExist())
             Svc.Chat.Print($"[Diadem Explorer] {GbrDiademLists.CreateOrRefresh((uint)Math.Max(1, config.GbrTargetQuantity))}");
 
+        EnsureGbrDiademOptions();
+
         var pre = GbrPreflight.Check(checkLists: !config.ManageGbrTargets, wantsAuger: catalog.WantsAuger,
                                      wantsClouded: config.IncludeWeatherOnly || GbrDiademLists.Groups.Any(catalog.WantsClouded));
         foreach (var w in pre.Warnings) Svc.Chat.Print($"[Diadem Explorer] Heads up: {w}");
@@ -207,7 +209,9 @@ public sealed class DiademRunner : IDisposable
     public void Update()
     {
         if (!Running || DateTime.Now < nextTick) return;
-        nextTick = DateTime.Now.AddMilliseconds(250);
+        // Turn-in reacts to the game every 0.1 s; everything else checks four times a second.
+        var fast = State is RunState.OpenInspector or RunState.TurningIn;
+        nextTick = DateTime.Now.AddMilliseconds(fast ? 100 : 250);
 
         try { Tick(); }
         catch (Exception e)
@@ -244,10 +248,11 @@ public sealed class DiademRunner : IDisposable
             case RunState.OpenInspector:
                 if (UiClicker.InspectorOpen(config))
                 {
-                    Svc.Log.Information(UiClicker.DumpInspector(config)); // window layout in /xllog, for tuning
+                    Svc.Log.Debug(UiClicker.DumpInspector(config)); // window layout, for tuning
                     Set(RunState.TurningIn, "Turning in materials");
                     return;
                 }
+                if (HandleTalk()) return;
                 if (GameActions.IsOpen("SelectString")) { PickInspectionMenuLine("SelectString"); return; }
                 if (GameActions.IsOpen("SelectIconString")) { PickInspectionMenuLine("SelectIconString"); return; }
                 if (GameActions.IsOpen("SelectYesno")) { GameActions.SelectYes(); return; }
@@ -283,6 +288,7 @@ public sealed class DiademRunner : IDisposable
 
             case RunState.TalkToNpc:
             {
+                if (HandleTalk()) return;
                 // Menus may also be clicked by TextAdvance / YesAlready; this handles them if not.
                 if (GameActions.IsOpen("SelectString")) { GameActions.SelectString(config.EntryMenuIndex); return; }
                 if (GameActions.IsOpen("SelectYesno")) { GameActions.SelectYes(); return; }
@@ -491,7 +497,6 @@ public sealed class DiademRunner : IDisposable
 
     private TurnInStepKind tiStep;
     private JobGroup tiGroup;
-    private DateTime tiNextAt;
     private int tiCountBefore;
     private int tiFailures;
     private int tiAutoSubmitTries;
@@ -530,15 +535,24 @@ public sealed class DiademRunner : IDisposable
     private void ResetTurnInSteps()
     {
         tiStep = TurnInStepKind.SelectTab;
-        tiNextAt = DateTime.MinValue;
         tiFailures = 0;
         tiDoneGroups.Clear();
         tiReopens = 0;
     }
 
+    /// <summary>Safety-net timeout for the step that's waiting on the game; steps move on as soon as it reacts.</summary>
+    private DateTime tiDeadline;
+
+    private void WaitAtMost(double seconds) => tiDeadline = DateTime.Now.AddSeconds(seconds);
+    private bool TimedOut => DateTime.Now > tiDeadline;
+
+    /// <summary>
+    /// One tick of the turn-in, checked every 0.1 s. Each step moves on the moment the game is ready
+    /// (button lit, bags emptied) instead of waiting a fixed time; the deadlines only catch a stuck step.
+    /// </summary>
     private unsafe void TurnInStep()
     {
-        if (GameActions.IsOpen("SelectYesno")) { if (ActionReady(0.5)) GameActions.SelectYes(); return; }
+        if (GameActions.IsOpen("SelectYesno")) { if (ActionReady(0.3)) GameActions.SelectYes(); return; }
 
         var addon = UiClicker.FindInspector(config);
         if (addon == null)
@@ -547,14 +561,13 @@ public sealed class DiademRunner : IDisposable
             return;
         }
         CacheInspectorInfo(addon);
-        if (DateTime.Now < tiNextAt) return;
         if (Elapsed > 300) { FailTurnIn("took longer than 5 minutes."); return; }
 
         switch (tiStep)
         {
             case TurnInStepKind.SelectTab:
             {
-                var next = Inspection.Pending().Select(p => p.Entry.Group).Distinct()
+                var next = Inspection.PendingNow().Select(p => p.Entry.Group).Distinct()
                                      .Where(g => (g is JobGroup.Miner or JobGroup.Botanist or JobGroup.Fisher) && !tiDoneGroups.Contains(g))
                                      .OrderBy(g => g).ToList();
                 if (next.Count == 0)
@@ -566,26 +579,26 @@ public sealed class DiademRunner : IDisposable
                 }
                 tiGroup = next[0];
                 tiTabTry = 0;
-                Status = $"Turning in {tiGroup} materials";
                 tiFailures = 0;
                 tiAutoSubmitTries = 0;
+                Status = $"Turning in {tiGroup} materials";
                 tiStep = TurnInStepKind.VerifyTab;
+                WaitAtMost(0);
                 return;
             }
 
             case TurnInStepKind.VerifyTab:
             {
                 // The window says which job tab is showing (value 1: 0 Miner, 1 Botanist, 2 Fisher).
-                // The tab icons come in reverse order, so try "2 - wanted" first and check after each click.
                 var wanted = TabIndexOf(tiGroup);
-                var showing = UiClicker.CurrentTab(addon);
-                if (showing == wanted)
+                if (UiClicker.CurrentTab(addon) == wanted)
                 {
-                    Svc.Log.Information($"[Runner] Inspection tab: {tiGroup} is showing");
                     tiStep = TurnInStepKind.AutoSubmit;
-                    tiNextAt = DateTime.Now.AddSeconds(0.5);
                     return;
                 }
+                if (!TimedOut) return; // a tab click is still landing
+
+                // The tab icons come in reverse order, so try "2 - wanted" first, then the rest.
                 var tabs = UiClicker.Components(addon, ComponentType.RadioButton);
                 if (tabs.Count == 0 || tiTabTry >= tabs.Count + 1)
                 {
@@ -594,13 +607,19 @@ public sealed class DiademRunner : IDisposable
                     tiStep = TurnInStepKind.SelectTab;
                     return;
                 }
+                // First try: tell the agent directly. After that, click the tab icons.
+                if (tiTabTry == 0 && UseNative && InspectionAgent.SelectTab(wanted))
+                {
+                    tiTabTry++;
+                    WaitAtMost(1);
+                    return;
+                }
                 var order = new[] { tabs.Count - 1 - wanted, wanted }.Concat(Enumerable.Range(0, tabs.Count))
                                                                    .Where(i => i >= 0 && i < tabs.Count).Distinct().ToList();
                 var pick = order[tiTabTry % order.Count];
-                Svc.Log.Information($"[Runner] Inspection tab: want {tiGroup} ({wanted}), showing {showing}, clicking icon {pick}");
                 UiClicker.Click(addon, (AtkComponentButton*)tabs[pick]);
                 tiTabTry++;
-                tiNextAt = DateTime.Now.AddSeconds(1);
+                WaitAtMost(1);
                 return;
             }
 
@@ -612,10 +631,16 @@ public sealed class DiademRunner : IDisposable
                     FailTurnIn($"no \"{config.AutoSubmitText}\" button found. {UiClicker.DumpAddon(addon)}");
                     return;
                 }
-                UiClicker.Click(addon, btn);
+                if (!btn->IsEnabled)
+                {
+                    // Greyed out: nothing (more) on this tab, or the window is showing the last results.
+                    FinishGroupOrReopen();
+                    return;
+                }
+                if (!(UseNative && InspectionAgent.AutoSubmit())) UiClicker.Click(addon, btn);
                 tiAutoSubmitTries++;
                 tiStep = TurnInStepKind.Request;
-                tiNextAt = DateTime.Now.AddSeconds(1.5);
+                WaitAtMost(1.5);
                 return;
             }
 
@@ -624,34 +649,18 @@ public sealed class DiademRunner : IDisposable
                 var btn = UiClicker.FindButton(addon, config.RequestInspectionText);
                 if (btn == null || !btn->IsEnabled)
                 {
-                    Svc.Log.Information($"[Runner] After Auto-submit try {tiAutoSubmitTries}: {UiClicker.DumpAddon(addon)}");
-                    if (tiAutoSubmitTries < 3)
-                    {
-                        tiStep = TurnInStepKind.AutoSubmit;
-                        return;
-                    }
-                    // After an inspection the window shows the results and Auto-submit stays off. If this job still has
-                    // full batches (more than five kinds of item), close and reopen the window to continue.
-                    if (Inspection.Pending().Any(p => p.Entry.Group == tiGroup) && tiReopens < 3)
-                    {
-                        tiReopens++;
-                        Svc.Log.Information($"[Runner] {tiGroup} still has items; reopening the window ({tiReopens}).");
-                        CloseInspector();
-                        tiStep = TurnInStepKind.SelectTab;
-                        Set(RunState.OpenInspector, "Reopening the inspection window");
-                        return;
-                    }
-                    // Auto-submit put nothing in the slots: this job has nothing (more) to inspect.
-                    Svc.Log.Information($"[Runner] Nothing more to inspect for {tiGroup}.");
-                    tiDoneGroups.Add(tiGroup);
-                    tiStep = TurnInStepKind.SelectTab;
+                    if (!TimedOut) return; // slots are still filling
+                    Svc.Log.Information($"[Runner] Request Inspection stayed off after Auto-submit try {tiAutoSubmitTries}.");
+                    FallBackToClicks("Auto-submit didn't fill the slots");
+                    if (tiAutoSubmitTries < 2) { tiStep = TurnInStepKind.AutoSubmit; return; }
+                    FinishGroupOrReopen();
                     return;
                 }
                 tiCountBefore = DiademItemsInBags();
                 tiScripsBefore = GameState.Scrips;
-                UiClicker.Click(addon, btn);
+                if (!(UseNative && InspectionAgent.RequestInspection())) UiClicker.Click(addon, btn);
                 tiStep = TurnInStepKind.Verify;
-                tiNextAt = DateTime.Now.AddSeconds(2);
+                WaitAtMost(3);
                 return;
             }
 
@@ -667,8 +676,14 @@ public sealed class DiademRunner : IDisposable
                     tiFailures = 0;
                     Status = $"Inspected {tiCountBefore - now} {tiGroup} items";
                     Svc.Log.Information($"[Runner] Inspection accepted: {tiCountBefore - now} items ({tiGroup}).");
+                    // Nothing left for this job? Move straight on instead of trying Auto-submit again.
+                    FinishGroupOrReopen();
+                    return;
                 }
-                else if (++tiFailures >= 2)
+                if (!TimedOut) return; // waiting for the bags to update
+
+                FallBackToClicks("the inspection didn't empty the bags");
+                if (++tiFailures >= 2)
                 {
                     Svc.Chat.PrintError($"[Diadem Explorer] Inspection for {tiGroup} didn't go through; moving on. Details in /xllog.");
                     Svc.Log.Warning($"[Runner] Inspection didn't change the bags. {UiClicker.DumpAddon(addon)}");
@@ -677,10 +692,68 @@ public sealed class DiademRunner : IDisposable
                     return;
                 }
                 tiAutoSubmitTries = 0;
-                tiStep = TurnInStepKind.AutoSubmit; // same job again until it's empty
+                tiStep = TurnInStepKind.AutoSubmit;
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// After an inspection (or when Auto-submit is greyed out): if this job has no full batches left, go to the
+    /// next job; otherwise (more than five kinds of item) close and reopen the window, which re-enables Auto-submit.
+    /// </summary>
+    /// <summary>Direct agent calls unless they've failed this session (then the window's buttons are clicked).</summary>
+    private bool UseNative => config.NativeTurnIn && !nativeFailed;
+    private bool nativeFailed;
+
+    private void FallBackToClicks(string why)
+    {
+        if (!UseNative) return;
+        nativeFailed = true;
+        Svc.Log.Warning($"[Runner] Direct agent call didn't work ({why}); using button clicks for the rest of this session.");
+    }
+
+    private void FinishGroupOrReopen()
+    {
+        if (Inspection.PendingNow().Any(p => p.Entry.Group == tiGroup) && tiReopens < 3)
+        {
+            tiReopens++;
+            Svc.Log.Information($"[Runner] {tiGroup} still has items; reopening the window ({tiReopens}).");
+            CloseInspector();
+            tiStep = TurnInStepKind.SelectTab;
+            Set(RunState.OpenInspector, "Reopening the inspection window");
+            return;
+        }
+        Svc.Log.Information($"[Runner] {tiGroup} done.");
+        tiDoneGroups.Add(tiGroup);
+        tiStep = TurnInStepKind.SelectTab;
+    }
+
+    // ---------------- NPC dialogue ----------------
+
+    private DateTime talkSince = DateTime.MinValue;
+    private bool talkWarned;
+
+    /// <summary>
+    /// Advances an NPC greeting ("Talk" window) so the menu or window behind it can appear. Doesn't need TextAdvance.
+    /// Returns true while a dialogue line is showing.
+    /// </summary>
+    private bool HandleTalk()
+    {
+        if (!GameActions.IsOpen("Talk"))
+        {
+            talkSince = DateTime.MinValue;
+            talkWarned = false;
+            return false;
+        }
+        if (talkSince == DateTime.MinValue) talkSince = DateTime.Now;
+        if (ActionReady(0.4)) GameActions.AdvanceTalk();
+        if (!talkWarned && (DateTime.Now - talkSince).TotalSeconds > 6)
+        {
+            talkWarned = true;
+            Svc.Log.Warning("[Runner] An NPC dialogue line isn't advancing. Events it received are in the log as [Window event] Talk.");
+        }
+        return true;
     }
 
     // ---------------- Movement ----------------
@@ -722,6 +795,19 @@ public sealed class DiademRunner : IDisposable
     private static int DiademItemsInBags() => Inspection.Entries.Sum(e => GameActions.ItemCount(e.RawItemId));
 
     // ---------------- GatherBuddy ----------------
+
+    /// <summary>Switches on GatherBuddy's Diadem options (auger, windmire jumps) when allowed; reports what happened in chat.</summary>
+    private void EnsureGbrDiademOptions()
+    {
+        foreach (var option in new[] { GbrSettings.AetherCannon, GbrSettings.WindmireJumps })
+        {
+            if (GbrSettings.Get(option) == true) continue;
+            if (config.AutoEnableGbrDiademOptions && GbrSettings.TurnOn(option))
+                Svc.Chat.Print($"[Diadem Explorer] Turned on GatherBuddy's \"{GbrSettings.Label(option)}\".");
+            else
+                Svc.Chat.Print($"[Diadem Explorer] Heads up: GatherBuddy's \"{GbrSettings.Label(option)}\" is off. Turn it on in {GbrSettings.WhereToFind}.");
+        }
+    }
 
     private bool gatherRunActive;
 
