@@ -52,6 +52,10 @@ Needs the .NET SDK and Dalamud's dev files (installed by XIVLauncher). Output go
 It builds the plugin, uploads `latest.zip` to a GitHub release, and updates `repo.json`, so everyone using the
 custom repository gets the update.
 
+## License
+
+MIT: free to use, copy, modify and share. See [LICENSE](LICENSE).
+
 ## Disclaimer
 
 Automation plugins are against Square Enix's terms of service. Use at your own risk.
