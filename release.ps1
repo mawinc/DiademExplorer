@@ -8,7 +8,9 @@
 #>
 param([string]$Notes = "")
 
-$ErrorActionPreference = 'Stop'
+# Native tools (gh, git) write normal progress to stderr, which Windows PowerShell 5 turns into errors under
+# 'Stop'. So keep 'Continue' and check exit codes instead.
+$ErrorActionPreference = 'Continue'
 $root = $PSScriptRoot
 $proj = Join-Path $root 'DiademExplorer\DiademExplorer.csproj'
 
@@ -28,7 +30,7 @@ $manifest = Get-Content (Join-Path $out 'DiademExplorer.json') -Raw | ConvertFro
 # GitHub release with the zip
 $repo = gh repo view --json nameWithOwner -q .nameWithOwner
 if ($LASTEXITCODE -ne 0 -or -not $repo) { throw "Not a GitHub repo, or gh isn't signed in" }
-gh release view $tag *> $null
+$null = gh release view $tag 2>&1
 if ($LASTEXITCODE -eq 0) {
     gh release upload $tag $zip --clobber
 } else {
@@ -59,8 +61,9 @@ $json = ConvertTo-Json -InputObject @($entry) -Depth 5
 [IO.File]::WriteAllText((Join-Path $root 'repo.json'), $json, (New-Object Text.UTF8Encoding($false)))
 
 git -C $root add repo.json
-git -C $root commit -m "Release $version"
-git -C $root push
+git -C $root commit -m "Release $version" 2>&1 | Out-Null
+git -C $root push 2>&1 | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "git push failed" }
 
 Write-Host ""
 Write-Host "Released $version."
