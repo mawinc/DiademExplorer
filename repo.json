@@ -3,7 +3,7 @@
         "Author":  "mawinc",
         "Name":  "Diadem Explorer",
         "InternalName":  "DiademExplorer",
-        "AssemblyVersion":  "0.2.0.0",
+        "AssemblyVersion":  "0.3.0.0",
         "Description":  "Tracks Diadem and Skybuilders\u0027 achievements per class and automates Diadem runs: entry from the Firmament, re-entry when the instance timer runs out, job rotation by unfinished achievements. Gathering goes through GatherBuddy Reborn, fishing through AutoHook, and movement through vnavmesh.",
         "Punchline":  "Track and grind every Diadem achievement on every gatherer.",
         "ApplicableVersion":  "any",
@@ -15,9 +15,9 @@
                  ],
         "DalamudApiLevel":  15,
         "AcceptsFeedback":  false,
-        "DownloadLinkInstall":  "https://github.com/mawinc/DiademExplorer/releases/download/v0.2.0.0/latest.zip",
-        "DownloadLinkUpdate":  "https://github.com/mawinc/DiademExplorer/releases/download/v0.2.0.0/latest.zip",
-        "DownloadLinkTesting":  "https://github.com/mawinc/DiademExplorer/releases/download/v0.2.0.0/latest.zip",
-        "LastUpdate":  1797170227
+        "DownloadLinkInstall":  "https://github.com/mawinc/DiademExplorer/releases/download/v0.3.0.0/latest.zip",
+        "DownloadLinkUpdate":  "https://github.com/mawinc/DiademExplorer/releases/download/v0.3.0.0/latest.zip",
+        "DownloadLinkTesting":  "https://github.com/mawinc/DiademExplorer/releases/download/v0.3.0.0/latest.zip",
+        "LastUpdate":  1797174437
     }
 ]
