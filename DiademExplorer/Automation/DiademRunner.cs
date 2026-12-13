@@ -23,6 +23,8 @@ public enum RunState
     Gathering,
     SwitchingJob,
     WaitForEjection,
+    LeavingForBreak,
+    Resting,
 }
 
 /// <summary>
@@ -154,6 +156,10 @@ public sealed class DiademRunner : IDisposable
         ItemsTurnedIn = 0;
         jobForThisRun = 0;
         shortRunsInARow = 0;
+        workStart = DateTime.Now;
+        workFor = PlanWork();
+        breakPending = false;
+        RestUntil = null;
         lastGbrStatus = "";
     }
 
@@ -289,7 +295,7 @@ public sealed class DiademRunner : IDisposable
             case RunState.TalkToNpc:
             {
                 if (HandleTalk()) return;
-                // Menus may also be clicked by TextAdvance / YesAlready; this handles them if not.
+                // Entry menu and prompts are answered here.
                 if (GameActions.IsOpen("SelectString")) { GameActions.SelectString(config.EntryMenuIndex); return; }
                 if (GameActions.IsOpen("SelectYesno")) { GameActions.SelectYes(); return; }
                 if (GameActions.QueuedOrPopped || GameActions.IsOpen("ContentsFinderConfirm"))
@@ -359,6 +365,25 @@ public sealed class DiademRunner : IDisposable
                 return;
             }
 
+            case RunState.LeavingForBreak:
+                if (!Zones.InDiadem(config)) { Set(RunState.WaitForEjection, "Left the Diadem for a break"); return; }
+                if (GameState.CanLeaveDuty && ActionReady(3)) GameState.LeaveDuty();
+                if (Elapsed > 60) Stop("Couldn't leave the Diadem for a break.");
+                return;
+
+            case RunState.Resting:
+                if (RestUntil is { } until && DateTime.Now < until)
+                {
+                    Status = $"Resting · back at {until:HH:mm} (in {Math.Ceiling((until - DateTime.Now).TotalMinutes)} min)";
+                    return;
+                }
+                RestUntil = null;
+                workStart = DateTime.Now;
+                workFor = PlanWork();
+                Svc.Chat.Print("[Diadem Explorer] Break over, back to the Diadem.");
+                Set(RunState.MoveToNpc, $"Break over: heading to {config.EntryNpcName}");
+                return;
+
             case RunState.Gathering:
             {
                 if (!Zones.InDiadem(config))
@@ -382,6 +407,16 @@ public sealed class DiademRunner : IDisposable
                         Set(RunState.WaitForEjection, "Instance ended");
                     else
                         Stop("Instance ended.");
+                    return;
+                }
+
+                // Built-in break: stop gathering, leave, turn in, rest, then carry on.
+                if (config.BreaksEnabled && !breakPending && DateTime.Now - workStart >= workFor)
+                {
+                    breakPending = true;
+                    StopGathering();
+                    Svc.Chat.Print($"[Diadem Explorer] Break time after {(int)(DateTime.Now - workStart).TotalMinutes} min: leaving, turning in, then resting.");
+                    Set(RunState.LeavingForBreak, "Break time: leaving the Diadem");
                     return;
                 }
 
@@ -451,6 +486,7 @@ public sealed class DiademRunner : IDisposable
     private void AfterTurnIn()
     {
         if (turnInOnly) { Stop($"Turn-in finished: {BatchesTurnedIn} inspection(s), {ItemsTurnedIn} items."); return; }
+        if (breakPending) { StartRest(); return; }
         if (config.StopAfterRuns > 0 && RunsThisSession >= config.StopAfterRuns) { Stop($"Finished {RunsThisSession} runs."); return; }
         if (RunsThisSession > 0 && !config.ReenterOnInstanceEnd) { Stop("Instance ended."); return; }
         Set(RunState.MoveToNpc, $"Heading to {config.EntryNpcName}");
@@ -735,7 +771,7 @@ public sealed class DiademRunner : IDisposable
     private bool talkWarned;
 
     /// <summary>
-    /// Advances an NPC greeting ("Talk" window) so the menu or window behind it can appear. Doesn't need TextAdvance.
+    /// Advances an NPC greeting ("Talk" window) so the menu or window behind it can appear.
     /// Returns true while a dialogue line is showing.
     /// </summary>
     private bool HandleTalk()
@@ -793,6 +829,35 @@ public sealed class DiademRunner : IDisposable
 
     /// <summary>Total Diadem materials in the bags (all grades), to tell whether a run gathered anything.</summary>
     private static int DiademItemsInBags() => Inspection.Entries.Sum(e => GameActions.ItemCount(e.RawItemId));
+
+    // ---------------- Breaks ----------------
+
+    private readonly Random rng = new();
+    private DateTime workStart = DateTime.Now;
+    private TimeSpan workFor = TimeSpan.FromHours(1);
+    private bool breakPending;
+
+    /// <summary>When resting: when the break ends.</summary>
+    public DateTime? RestUntil { get; private set; }
+
+    /// <summary>Time left until the next break, while breaks are on and a run is going.</summary>
+    public TimeSpan? NextBreakIn =>
+        config.BreaksEnabled && Running && State != RunState.Resting && !breakPending
+            ? workStart + workFor - DateTime.Now
+            : null;
+
+    private double Vary(double minutes) => config.BreakVary ? minutes * (0.85 + rng.NextDouble() * 0.3) : minutes;
+
+    private TimeSpan PlanWork() => TimeSpan.FromMinutes(Math.Clamp(Vary(config.BreakWorkMinutes), 30, 120));
+    private TimeSpan PlanRest() => TimeSpan.FromMinutes(Math.Clamp(Vary(config.BreakRestMinutes), 15, 30));
+
+    private void StartRest()
+    {
+        breakPending = false;
+        RestUntil = DateTime.Now + PlanRest();
+        Svc.Chat.Print($"[Diadem Explorer] Resting until {RestUntil:HH:mm}.");
+        Set(RunState.Resting, $"Resting · back at {RestUntil:HH:mm}");
+    }
 
     // ---------------- GatherBuddy ----------------
 

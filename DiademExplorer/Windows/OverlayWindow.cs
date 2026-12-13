@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using DiademExplorer.Data;
 
@@ -44,7 +45,8 @@ public sealed class OverlayWindow : Window
         var r = plugin.Runner;
         var s = Ui.S;
 
-        Ui.Pill("RUNNING", Theme.Green);
+        var resting = r.State == Automation.RunState.Resting;
+        Ui.Pill(resting ? "RESTING" : "RUNNING", resting ? Theme.Amber : Theme.Green);
         ImGui.SameLine();
         ImGui.TextColored(Theme.Text, r.Status);
         if (r.GbrStatus.Length > 0) ImGui.TextColored(Theme.TextFaint, $"GatherBuddy: {r.GbrStatus}");
@@ -55,14 +57,6 @@ public sealed class OverlayWindow : Window
         ImGui.SameLine();
         ImGui.TextColored(Theme.Text, left);
 
-        var (wName, wIcon) = GameState.Weather;
-        if (wIcon != 0)
-        {
-            ImGui.SameLine(0, 12 * s);
-            Ui.GameIcon(wIcon, ImGui.GetTextLineHeight());
-            ImGui.SameLine();
-            ImGui.TextColored(GameState.IsUmbralWeather ? Theme.Violet : Theme.TextDim, wName);
-        }
         if (GameState.AugerCharges is { } a)
         {
             ImGui.SameLine(0, 12 * s);
@@ -70,6 +64,24 @@ public sealed class OverlayWindow : Window
             ImGui.SameLine();
             ImGui.TextColored(a.Current >= a.Max && a.Max > 0 ? Theme.Amber : Theme.TextDim, $"{a.Current}/{a.Max}");
         }
+
+        // Weather: current + time left; hover for the next weathers with real-world times.
+        var (wName, wIcon) = GameState.Weather;
+        if (wIcon != 0)
+        {
+            using (ImRaii.Group())
+            {
+                Ui.GameIcon(wIcon, ImGui.GetTextLineHeight());
+                ImGui.SameLine();
+                ImGui.TextColored(GameState.IsUmbralWeather ? Theme.Violet : Theme.Text, wName);
+                ImGui.SameLine();
+                ImGui.TextColored(Theme.TextFaint, $"· {Ui.Duration(WeatherForecast.TimeLeft)} left");
+            }
+            if (ImGui.IsItemHovered()) Ui.WeatherForecastTooltip(Zones.Current);
+        }
+
+        if (r.NextBreakIn is { } brk)
+            ImGui.TextColored(Theme.TextFaint, brk > TimeSpan.Zero ? $"Break in {Ui.Duration(brk)}" : "Break after this step");
 
         ImGui.TextColored(Theme.TextDim,
             $"Run {r.RunsThisSession}  ·  {r.BatchesTurnedIn} inspections  ·  Scrips +{r.ScripsGained:N0}  ·  Targets left {plugin.Catalog.RemainingTotal}");

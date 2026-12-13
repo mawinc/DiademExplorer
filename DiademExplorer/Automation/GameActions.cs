@@ -156,7 +156,9 @@ internal static unsafe class GameActions
     public static void Interact(IGameObject o)
     {
         Svc.Targets.Target = o;
-        TargetSystem.Instance()->InteractWithObject((GameObjectStruct*)o.Address, true);
+        // No line-of-sight check: otherwise the game refuses when the camera faces away from the NPC.
+        // We only interact within talking range (4y), so this is what a player standing there could do.
+        TargetSystem.Instance()->InteractWithObject((GameObjectStruct*)o.Address, false);
     }
 
     // ---------- Gearsets ----------

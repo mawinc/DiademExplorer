@@ -4,7 +4,7 @@
     Dalamud.NET.Sdk 15.x listed on nuget.org.
   -->
   <PropertyGroup>
-    <Version>0.2.0.0</Version>
+    <Version>0.3.0.0</Version>
     <Description>Diadem achievement tracker and run automation for Miner, Botanist and Fisher.</Description>
     <PackageProjectUrl>https://github.com/mawinc/DiademExplorer</PackageProjectUrl>
     <Nullable>enable</Nullable>

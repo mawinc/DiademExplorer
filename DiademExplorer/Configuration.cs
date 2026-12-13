@@ -63,6 +63,16 @@ public class Configuration : IPluginConfiguration
     public bool StopWhenAllTargetsDone = true;
     public bool EchoStatusToChat = false;
 
+    // ---- Breaks ----
+    /// <summary>Take a break now and then: stop gathering, leave, turn in, rest, then carry on.</summary>
+    public bool BreaksEnabled = false;
+    /// <summary>Minutes of gathering before a break (30 to 120).</summary>
+    public int BreakWorkMinutes = 60;
+    /// <summary>Minutes of rest (15 to 30).</summary>
+    public int BreakRestMinutes = 20;
+    /// <summary>Vary both times a little each break, so they aren't exactly the same every time.</summary>
+    public bool BreakVary = true;
+
     // ---- Entry ----
     /// <summary>Name of the Diadem entry NPC in the Firmament (client language).</summary>
     public string EntryNpcName = "Aurvael";

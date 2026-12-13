@@ -161,6 +161,31 @@ public static class Ui
         ImGui.Dummy(new Vector2(w, height));
     }
 
+    /// <summary>Hover list of the next weathers for a zone, with real-world start times.</summary>
+    public static void WeatherForecastTooltip(uint territory)
+    {
+        using var tt = ImRaii.Tooltip();
+        var line = ImGui.GetTextLineHeight();
+        ImGui.TextColored(Theme.Text, "Next weather");
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.TextFaint, $"· changes in {Duration(Data.WeatherForecast.TimeLeft)}");
+        if (Data.WeatherForecast.IsInstanceWeather(territory))
+            ImGui.TextColored(Theme.TextFaint, "This zone picks its own weather: umbral weather can start at any change.");
+        foreach (var slot in Data.WeatherForecast.Next(territory, 5))
+        {
+            if (slot.Known)
+            {
+                GameIcon(slot.Icon, line);
+                ImGui.SameLine();
+                ImGui.TextColored(Theme.Text, slot.Name);
+            }
+            else
+                ImGui.TextColored(Theme.TextFaint, "?  " + slot.Name);
+            ImGui.SameLine(200 * S);
+            ImGui.TextColored(Theme.TextDim, $"{slot.Start:HH:mm}  (in {Duration(slot.Start - DateTime.Now)})");
+        }
+    }
+
     public static void CenterVertically(float itemHeight, float rowHeight)
     {
         var offset = (rowHeight - itemHeight) / 2f;

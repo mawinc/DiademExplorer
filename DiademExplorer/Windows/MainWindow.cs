@@ -87,7 +87,8 @@ public sealed class MainWindow : Window
         ImGui.TextColored(Theme.Accent, "DIADEM");
         ImGui.SameLine(0, 4 * s);
         ImGui.TextColored(Theme.Text, "EXPLORER");
-        Ui.Pill(r.Running ? "RUNNING" : "IDLE", r.Running ? Theme.Green : Theme.TextFaint);
+        var resting = r.State == RunState.Resting;
+        Ui.Pill(resting ? "RESTING" : r.Running ? "RUNNING" : "IDLE", resting ? Theme.Amber : r.Running ? Theme.Green : Theme.TextFaint);
         ImGuiHelpers.ScaledDummy(6);
 
         var targetsLeft = plugin.Catalog.RemainingTotal;
@@ -181,7 +182,8 @@ public sealed class MainWindow : Window
             ? r.GbrStatus.Length > 0 ? $"{r.Status}  ·  GatherBuddy: {r.GbrStatus}" : r.Status
             : $"Idle  ·  {Zones.NameOf(Zones.Current)}";
         Ui.Banner(GameState.DiademBannerImage, 118 * s, "The Diadem", subtitle,
-                  r.Running ? Theme.Green : Theme.TextDim, r.Running ? "RUNNING" : "IDLE");
+                  r.State == RunState.Resting ? Theme.Amber : r.Running ? Theme.Green : Theme.TextDim,
+                  r.State == RunState.Resting ? "RESTING" : r.Running ? "RUNNING" : "IDLE");
         perf.Mark("banner");
         ImGuiHelpers.ScaledDummy(4);
 
@@ -292,8 +294,8 @@ public sealed class MainWindow : Window
         var umbral = GameState.IsUmbralWeather;
         Ui.Tile("##t_weather", w, h, wIcon, FontAwesomeIcon.Cloud, umbral ? Theme.Violet : Theme.Accent,
                 wName.Length > 0 ? wName : "—",
-                umbral ? "clouded nodes are up!" : "weather",
-                umbral ? "Umbral weather: clouded (umbral) nodes are available." : "Current weather.");
+                umbral ? $"clouded nodes up · {Ui.Duration(WeatherForecast.TimeLeft)} left" : $"{Ui.Duration(WeatherForecast.TimeLeft)} left");
+        if (ImGui.IsItemHovered()) Ui.WeatherForecastTooltip(Zones.Current);
         ImGui.SameLine();
 
         // Scrips
@@ -479,7 +481,6 @@ public sealed class MainWindow : Window
 
         Ui.Section("Optional plugins", FontAwesomeIcon.PuzzlePiece);
         ReqRow("AutoHook", "Fishing for Fisher runs (an AutoHook preset can be set in Settings).", AutoHook.Loaded, false);
-        ReqRow("TextAdvance", "Not needed: Diadem Explorer advances NPC dialogue itself.", IpcSafe.PluginLoaded("TextAdvance"), false);
         ReqRow("YesAlready", "Not needed: Diadem Explorer answers the entry prompts itself.", IpcSafe.PluginLoaded("YesAlready"), false);
         ImGuiHelpers.ScaledDummy(8);
 
