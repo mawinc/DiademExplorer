@@ -1,0 +1,14 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <!--
+    Dalamud API 15 / .NET 10. If restore fails, set the SDK version above to the newest
+    Dalamud.NET.Sdk 15.x listed on nuget.org.
+  -->
+  <PropertyGroup>
+    <Version>0.1.0.0</Version>
+    <Description>Diadem achievement tracker and run automation for Miner, Botanist and Fisher.</Description>
+    <PackageProjectUrl>https://github.com/mawinc/DiademExplorer</PackageProjectUrl>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+</Project>

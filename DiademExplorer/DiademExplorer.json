@@ -1,0 +1,9 @@
+{
+  "Author": "mawinc",
+  "Name": "Diadem Explorer",
+  "InternalName": "DiademExplorer",
+  "Punchline": "Track and grind every Diadem achievement on every gatherer.",
+  "Description": "Tracks Diadem and Skybuilders' achievements per class and automates Diadem runs: entry from the Firmament, re-entry when the instance timer runs out, job rotation by unfinished achievements. Gathering goes through GatherBuddy Reborn, fishing through AutoHook, and movement through vnavmesh.",
+  "Tags": [ "Gatherers", "Diadem", "Achievements" ],
+  "RepoUrl": "https://github.com/mawinc/DiademExplorer"
+}
